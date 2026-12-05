@@ -1,0 +1,21 @@
+# Segredos
+.env
+
+# Python / uv
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Sistema
+.DS_Store
+Thumbs.db
+
+# Resultados gerados (voltam a ser criados ao correr os notebooks)
+results/*.csv
