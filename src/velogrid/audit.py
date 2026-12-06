@@ -19,8 +19,9 @@ from .market import hhi
 HHI_UNCONCENTRATED = 1_500
 HHI_HIGHLY_CONCENTRATED = 2_500
 # ASSUMPTION (proposed by person 3, to be confirmed by the group):
-# HHI above 7 000 = one firm holds more than ~82% of the hub fleet.
-HHI_ALERT = 7_000
+# dominance alert when one firm holds more than 70% of the hub fleet
+# (in a duopoly this is an HHI above 5 800: 70^2 + 30^2).
+DOMINANCE_SHARE = 0.70
 
 # SDG guardrail from the work plan (point 16).
 EQUITY_THRESHOLD = 0.6
@@ -36,10 +37,12 @@ def hhi_label(value: float) -> str:
     return "highly concentrated"
 
 
-def hhi_by_hub(fleets: dict[str, list[float]], alert_threshold: float = HHI_ALERT) -> dict:
+def hhi_by_hub(fleets: dict[str, list[float]], dominance_share: float = DOMINANCE_SHARE) -> dict:
     """HHI of each hub from the firms' fleets in that hub.
 
     fleets: {"Trindade": [VeloGrid fleet, MetroMove fleet], ...}
+    A hub gets an alert when the largest firm holds MORE than `dominance_share`
+    of the hub fleet (exactly 70% does not trigger it).
     """
     hubs = {}
     for zone, qs in fleets.items():
@@ -49,14 +52,14 @@ def hhi_by_hub(fleets: dict[str, list[float]], alert_threshold: float = HHI_ALER
             "hhi": None if math.isnan(value) else value,
             "label": hhi_label(value),
             "max_share": max(qs) / total if total > 0 else None,
-            "alert": (not math.isnan(value)) and value > alert_threshold,
+            "alert": total > 0 and max(qs) / total > dominance_share + 1e-9,
         }
     valid = [h["hhi"] for h in hubs.values() if h["hhi"] is not None]
     return {
         "hubs": hubs,
         "mean_hhi": sum(valid) / len(valid) if valid else None,
         "alert_hubs": [z for z, h in hubs.items() if h["alert"]],
-        "alert_threshold": alert_threshold,
+        "dominance_share": dominance_share,
     }
 
 

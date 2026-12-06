@@ -34,3 +34,12 @@ def test_hhi_by_hub_alerts():
     assert r["hubs"]["Cerco"]["hhi"] == pytest.approx(5_000)
     assert r["hubs"]["Foz"]["hhi"] is None
     assert r["mean_hhi"] == pytest.approx((8_200 + 5_000) / 2)
+
+
+def test_dominance_alert_threshold_is_70_percent():
+    # Exactly 70% does not trigger the alert; more than 70% does (HHI 5 800 in a duopoly).
+    r = hhi_by_hub({"A": [70, 30], "B": [71, 29], "C": [30, 70], "D": [57.5, 42.5]})
+    assert r["alert_hubs"] == ["B"]
+    assert r["hubs"]["A"]["hhi"] == pytest.approx(5_800)
+    # Cournot equilibrium shares (57.5% / 42.5%) are not an alert.
+    assert not r["hubs"]["D"]["alert"]

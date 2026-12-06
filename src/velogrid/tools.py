@@ -153,8 +153,8 @@ def hhi_by_hub(fleets: dict[str, list[float]]) -> dict:
     fleets maps hub name -> [VeloGrid fleet, MetroMove fleet] in that hub.
     Returns HHI, label (unconcentrated < 1500, moderately <= 2500, highly
     concentrated above), the largest firm's share and an alert flag for hubs
-    with HHI > 7000 (one firm with more than about 82% of the hub fleet).
-    In a duopoly HHI is always >= 5000."""
+    where one firm holds more than 70% of the hub fleet (HHI above 5800 in a
+    duopoly). In a duopoly HHI is always >= 5000."""
     return hhi_hubs(fleets)
 
 

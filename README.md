@@ -49,7 +49,7 @@ ferramentas só de desenvolvimento).
 |---|---|---|
 | `cournot_hub_solver` | Nash-Cournot num mercado/hub, com limite de frota (1400) e desconto de 15% acima de 750 | Quant |
 | `cournot_network_solver` | Nash em todos os hubs, limite de frota na cidade, desconto pela frota total | Quant |
-| `hhi_by_hub` | HHI (0 a 10 000) por hub, com alerta acima de 7000 | Regulador |
+| `hhi_by_hub` | HHI (0 a 10 000) por hub, com alerta se uma empresa tem mais de 70% da frota do hub | Regulador |
 | `predatory_pricing_detector` | Preço efetivo abaixo do custo marginal com 50%+ da frota num hub central | Regulador |
 | `sdg_equity_ratio` | (frota/procura na periferia) ÷ (frota/procura no centro); guardrail abaixo de 0,6 | Regulador, Managing Partner |
 
@@ -86,9 +86,10 @@ simulação → `MarketObservation` → Quant → `FleetAllocation` → Regulado
   pessoa 3 (a confirmar pelo grupo), baseado no teste de Areeda-Turner (1975):
   preço efetivo abaixo do custo marginal e quota da frota do hub de pelo menos
   50%, só nos hubs centrais.
-- **Alerta de HHI acima de 7000**: os limiares habituais (DOJ/FTC 2010:
-  1500/2500; 2023: 1800) não distinguem hubs num duopólio, onde o HHI é
-  sempre ≥ 5000. Valor proposto pela pessoa 3, a confirmar pelo grupo.
+- **Alerta de dominância (quota > 70% da frota do hub)**: os limiares habituais
+  de HHI (DOJ/FTC 2010: 1500/2500; 2023: 1800) não distinguem hubs num duopólio,
+  onde o HHI é sempre ≥ 5000. Num duopólio, 70% corresponde a HHI > 5 800.
+  Valor proposto pela pessoa 3, a confirmar pelo grupo.
 - **Procura no rácio de equidade**: usa-se o `a_v` de cada hub.
 - **Desconto social**: no guia da aula aplica-se a todas as viagens
   (`discounted_share = 1`); na simulação aplica-se só à parte das viagens de
