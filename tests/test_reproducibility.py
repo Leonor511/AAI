@@ -1,13 +1,11 @@
 """Point 9: the simulation is reproducible with the same seed.
 
-The Mesa simulation still lives in the Part 2 notebook (person 2). Once it is
-moved to src/velogrid/simulation.py (with MobilityModel and Params), this test
-runs automatically; until then it is reported as "skipped".
-The same test already exists and passes inside the Part 2 notebook (section 22).
+The Mesa model lives in src/velogrid/simulation.py (copied from the Part 2
+notebook, person 2). The same seed must give exactly the same results.
 """
-import pytest
 
-sim = pytest.importorskip("velogrid.simulation")
+
+from velogrid import simulation as sim
 
 
 def run(seed):

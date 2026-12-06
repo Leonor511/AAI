@@ -17,7 +17,9 @@ Unidade curricular: Agentic AI. Apresentação a 18/12/2026, entrega a 23/12/202
 │   ├── market.py           # contas do mercado: Cournot, melhor resposta, HHI, limite de frota, desconto
 │   ├── audit.py            # regulador: HHI por hub, preços predatórios, rácio de equidade (ODS)
 │   ├── tools.py            # ferramentas @tool do CrewAI (o LLM chama-as, nunca faz contas)
-│   └── schemas.py          # contratos Pydantic entre agentes
+│   ├── schemas.py          # contratos Pydantic entre agentes
+│   ├── network.py          # rede urbana do Porto (Parte 1, pessoa 1), copiada do notebook
+│   └── simulation.py       # simulação Mesa (Parte 2, pessoa 2), copiada do notebook
 ├── tests/                  # testes pytest
 ├── notebooks/
 │   ├── Project2_GroupG_code_part1.ipynb   # rede urbana (pessoa 1)
@@ -62,6 +64,15 @@ quant = Agent(role="Quant", goal="...", backstory="...", tools=[cournot_network_
 task = Task(description="...", expected_output="...", agent=quant, output_pydantic=FleetAllocation)
 ```
 
+## Rede e simulação
+
+`network.py` e `simulation.py` são o código dos notebooks da Parte 1 e da Parte 2
+reorganizado em módulos (sem alterar o modelo), para o `pytest`, os agentes e as
+experiências o poderem importar: `from velogrid.simulation import MobilityModel, Params`.
+As fórmulas de mercado (Cournot, HHI, limite de frota) estão só em `market.py` e a
+simulação importa-as de lá. Verificado: 24 execuções (3 topologias × com/sem choque ×
+2 sementes × 2 regras) dão resultados idênticos aos do notebook original.
+
 ## Contratos Pydantic (`velogrid.schemas`)
 
 simulação → `MarketObservation` → Quant → `FleetAllocation` → Regulador →
@@ -92,8 +103,9 @@ simulação → `MarketObservation` → Quant → `FleetAllocation` → Regulado
 - limite de frota e desconto de 15% (lucro maior ficando nas 750 trotinetes);
 - HHI sempre entre 0 e 10 000;
 - schemas aceitam o JSON da simulação e recusam dados inválidos;
-- simulação reprodutível com a mesma semente (`tests/test_reproducibility.py`,
-  ativo quando a simulação estiver em `src/velogrid/simulation.py`).
+- simulação reprodutível com a mesma semente (`tests/test_reproducibility.py`);
+- as observações da simulação (3 topologias, vários ticks) são aceites pelo schema
+  `MarketObservation` (`tests/test_simulation.py`).
 
 ## Referências
 

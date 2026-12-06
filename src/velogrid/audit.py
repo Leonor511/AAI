@@ -11,6 +11,9 @@ from .market import hhi
 # HHI thresholds from the U.S. DOJ/FTC Horizontal Merger Guidelines (2010),
 # section 5.3: < 1 500 unconcentrated, 1 500-2 500 moderately concentrated,
 # > 2 500 highly concentrated. (The 2023 Merger Guidelines use > 1 800.)
+# References:
+#   U.S. DOJ & FTC (2010). Horizontal Merger Guidelines.
+#   U.S. DOJ & FTC (2023). Merger Guidelines.
 # Note: in a duopoly the HHI never goes below 5 000, so every hub is "highly
 # concentrated". To let the regulator tell hubs apart we add a dominance alert.
 HHI_UNCONCENTRATED = 1_500
@@ -62,8 +65,10 @@ def predatory_pricing_check(zones: list[dict], firm_cost: dict[str, float],
     """Predatory pricing detection in CENTRAL hubs.
 
     ASSUMPTION (the brief gives no threshold; proposed by person 3): based on
-    the Areeda-Turner (1975) test, which presumes a price below (average
-    variable or marginal) cost to be predatory. In our model marginal cost
+    the Areeda-Turner test, which presumes a price below (average variable or
+    marginal) cost to be predatory. Reference: Areeda, P., & Turner, D. F.
+    (1975). Predatory pricing and related practices under Section 2 of the
+    Sherman Act. Harvard Law Review, 88(4), 697-733. In our model marginal cost
     is constant, so it equals average variable cost. A firm is flagged in a
     central hub when:
       1. its effective price is BELOW its own marginal cost
