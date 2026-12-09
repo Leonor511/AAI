@@ -5,7 +5,7 @@ description = "Projeto 2, Grupo G: VeloGrid vs MetroMove no Porto (Mesa + CrewAI
 readme = "README.md"
 requires-python = ">=3.11,<3.14"
 dependencies = [
-    "crewai>=1.0",
+    "crewai[google-genai]>=1.0",
     "pydantic>=2.7",
     "networkx>=3.2",
     "mesa>=3.1",
