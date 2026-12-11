@@ -213,7 +213,7 @@ ALL_AUDIT_TOOLS = ("build_audit_inputs", "hhi_by_hub", "predatory_pricing_detect
 
 
 def kickoff_that_calls_tools(monkeypatch, obs, regulator_tools=ALL_AUDIT_TOOLS, hallucinate=False,
-                             proposal=None):
+                             proposal=None, omit_cliff_note=False, partner_summary=None):
     """Fake crew that CALLS the (recorded) tools like an LLM would. With hallucinate=True it
     reproduces the log of the local model: only some audit tools are called, the report
     invents equity_ratio=0.8 and flags every hub, and the Partner repeats the 0.8, claims
@@ -234,6 +234,10 @@ def kickoff_that_calls_tools(monkeypatch, obs, regulator_tools=ALL_AUDIT_TOOLS, 
             args = {"allocation": alloc} if name == "build_audit_inputs" else ai[name]
             r[name].run(**args)
         audit_out, brief = out.audit, out.brief
+        if partner_summary:        # what the Partner writes ({before} = the true ratio of the proposal)
+            brief = brief.model_copy(update={"summary": partner_summary.format(before=audit_out.equity_ratio)})
+        if omit_cliff_note:        # right numbers, but the Regulator forgot the 750-vehicle note
+            audit_out = audit_out.model_copy(update={"notes": ""})
         if hallucinate:
             # a coherent but WRONG report (the schema validators reject an incoherent one)
             audit_out = RegulatoryAudit(**{**audit_out.model_dump(), "equity_ratio": 0.8,
@@ -351,3 +355,67 @@ def test_regulator_prompt_puts_the_equity_ratio_step_first(monkeypatch, obs, rea
     text = spy["tasks"][1].description
     assert text.index("2. sdg_equity_ratio") < text.index("3. hhi_by_hub") < text.index("4. predatory_pricing_detector")
     assert "ONLY source of equity_ratio" in text and "INVALID" in text
+
+
+# --- discount cliff (the 750-vehicle threshold of the brief) --------------------------------
+def test_discount_cliff_compares_profit_with_and_without_the_discount(obs):
+    from velogrid.whatif import discount_cliff, simulate
+    own = {z["zone"]: z["own_fleet"] for z in obs["zones"]}
+    big = {z: v * 1.3 for z, v in own.items()}                     # well above 750 in total
+    c = discount_cliff(obs, big)
+    total = sum(simulate(obs, big)["fleet"].values())
+    assert c["over_threshold"] == (total > c["threshold"])
+    if c["over_threshold"]:
+        assert c["profit_at_threshold"] is not None
+        assert c["gain_at_threshold"] == pytest.approx(c["profit_at_threshold"] - c["profit"], abs=0.02)
+        assert "exceeds" in c["note"] and "Discount cliff" in c["note"]
+    small = {z: v * 0.5 for z, v in own.items()}
+    s = discount_cliff(obs, small)
+    assert not s["over_threshold"] and "does not apply" in s["note"] and s["gain_at_threshold"] == 0
+
+
+def test_regulator_missing_the_cliff_note_gets_it_added_and_is_logged(monkeypatch, obs, real_llm):
+    kickoff_that_calls_tools(monkeypatch, obs, omit_cliff_note=True)
+    out = team.run_team(obs, llm=real_llm, verbose=False)
+    assert "Discount cliff" in out["audit"].notes                  # Python added it
+    assert out["cliff_reported"] is False                          # and the failure is logged
+    assert out["audit_matches_python"] is True                     # the numbers were fine
+
+
+def test_honest_regulator_reports_the_cliff(monkeypatch, obs, real_llm):
+    kickoff_that_calls_tools(monkeypatch, obs)
+    out = team.run_team(obs, llm=real_llm, verbose=False)
+    assert out["cliff_reported"] is True and "Discount cliff" in out["audit"].notes
+
+
+def test_fix_cost_only_touches_amounts_described_as_a_loss():
+    t = "Marginal cost of 35 EUR, expected profit 28,400 EUR, profit reduction of 824.15 EUR."
+    out = team.fix_cost(t, 1227.46)
+    assert "35 EUR" in out and "28,400 EUR" in out
+    assert "824.15" not in out and "1,227.46 EUR" in out
+    assert team.fix_cost("reduction of 1,227.4 EUR", 1227.46) == "reduction of 1,227.4 EUR"
+
+
+def test_guardrail_text_keeps_the_true_before_ratio_and_gets_the_true_cost(monkeypatch, breach_obs, real_llm):
+    """Regression: the true ratio BEFORE the guardrail was rewritten as the ratio after it,
+    and a wrong cost stated by the Partner (824.15 EUR) was left in the summary."""
+    for z in breach_obs["zones"]:                     # deeper breach (x0.35): the guardrail has a real cost
+        if z["network_position"] == "peripheral":
+            z["own_fleet"] *= 0.35 / 0.55
+    kickoff_that_calls_tools(
+        monkeypatch, breach_obs, proposal=greedy_centre(breach_obs),
+        partner_summary="The proposed fleet had equity ratio {before:.3f}, below 0.6. Moving "
+                        "vehicles to the periphery gave a profit reduction of 824.15 EUR.")
+    out = team.run_team(breach_obs, llm=real_llm, verbose=False)
+    b = out["brief"]
+    assert b.guardrail_applied and b.guardrail_profit_cost > 0
+    before = out["audit"].equity_ratio
+    assert f"{before:.3f}" in b.summary                          # the true 'before' number survives
+    assert "824.15" not in b.summary and f"{b.guardrail_profit_cost:,.2f} EUR" in b.summary
+    assert out["narrative_corrected"]                            # the wrong cost is logged
+
+
+def test_correct_guardrail_text_is_not_flagged(monkeypatch, breach_obs, real_llm):
+    kickoff_that_calls_tools(monkeypatch, breach_obs, proposal=greedy_centre(breach_obs))
+    out = team.run_team(breach_obs, llm=real_llm, verbose=False)
+    assert not out["narrative_corrected"] and out["audit_matches_python"]
