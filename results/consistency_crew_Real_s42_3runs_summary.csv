@@ -1,0 +1,2 @@
+team,runs,ticks_compared,decision_stability,allocation_distance,guardrail_agreement,tool_call_accuracy,schema_compliance,fallback_rate,regulator_repair_rate,narrative_correction_rate,cliff_reported_rate,seconds_per_tick,errors
+crew,3,1,1.0,0.009371946427913341,1.0,0.6666666666666666,1.0,0.0,0.0,0.3333333333333333,1.0,2779.6287376666673,

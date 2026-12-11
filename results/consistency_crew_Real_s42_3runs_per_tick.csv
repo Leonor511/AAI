@@ -1,0 +1,2 @@
+tick,n_runs,decision_agreement,modal_decision,allocation_distance,guardrail_agreement,quant_called_all_tools,regulator_called_all_tools,schema_ok,used_fallback,regulator_repaired,narrative_corrected,cliff_reported
+1,3,1.0,GO,0.009371946427913341,1.0,0.3333333333333333,1.0,1.0,0.0,0.0,0.3333333333333333,1.0

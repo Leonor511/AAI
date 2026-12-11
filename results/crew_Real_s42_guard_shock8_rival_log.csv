@@ -1,0 +1,2 @@
+tick,own_total_fleet,rival_total_seen,rival_total_expected,forecast_error,gain,congestion_vehicles,proposed_total,last_total_profit,fleet_change
+1,580.0,564.0,564.0,0.0,0.5,14.7863,688.16119,22029.87,0.18648481034482764
