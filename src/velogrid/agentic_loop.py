@@ -115,7 +115,10 @@ class AgenticFirm:
             "equity_ratio_before": ratio_before["equity_ratio"], "equity_ratio_after": ratio_after,
             "guardrail_applied": applied, "guardrail_profit_cost": cost,
             "forced_by_python": forced, "decision": brief.decision,
-            "total_fleet": sum(final.values()), "allocation": dict(final), "lesson": lesson})
+            "total_fleet": sum(final.values()), "allocation": dict(final), "lesson": lesson,
+            # the LLM's justification, kept for the coherence analysis of the report
+            "summary": brief.summary, "key_risks": " | ".join(brief.key_risks),
+            "quant_rationale": out.quant.rationale, "regulator_notes": out.audit.notes})
         return final
 
     def log_frame(self) -> pd.DataFrame:

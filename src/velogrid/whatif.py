@@ -39,6 +39,32 @@ def simulate(obs: dict, allocation: dict) -> dict:
             "price": {z: {f: market["zones"][z][f]["eff_price"] for f in (VG, MM)} for z in zones}}
 
 
+def discount_cliff(obs: dict, allocation: dict) -> dict:
+    """The 15% social discount applies to a firm with more than `discount_threshold` vehicles
+    (750 in the brief), so profit has a cliff there. Compares VeloGrid's profit with this fleet
+    against the profit with the same fleet scaled down to the threshold (what the brief's
+    Risk Critic is expected to catch: 750 instead of 766.67)."""
+    thr = obs["rules"]["discount_threshold"]
+    now = simulate(obs, allocation)
+    total = sum(now["fleet"].values())
+    out = {"threshold": thr, "velogrid_fleet": round(total, 2), "over_threshold": total > thr,
+           "profit": round(now["profit"], 2)}
+    if total <= thr:
+        out.update(profit_at_threshold=None, gain_at_threshold=0.0,
+                   note=f"Discount cliff: VeloGrid fleet {total:.0f} is within the {thr:.0f}-vehicle "
+                        "threshold, so the 15% social discount does not apply.")
+        return out
+    at = simulate(obs, {z: q * thr / total for z, q in now["fleet"].items()})
+    gain = at["profit"] - now["profit"]
+    verdict = ("staying at the threshold would earn more" if gain > 0
+               else "exceeding the threshold still pays more")
+    out.update(profit_at_threshold=round(at["profit"], 2), gain_at_threshold=round(gain, 2),
+               note=f"Discount cliff: VeloGrid fleet {total:.0f} exceeds the {thr:.0f}-vehicle "
+                    f"threshold (15% discount applies). Profit {now['profit']:,.0f} EUR against "
+                    f"{at['profit']:,.0f} EUR at the threshold ({gain:+,.0f} EUR): {verdict}.")
+    return out
+
+
 def equity(obs: dict, fleet: dict) -> dict:
     return audit.equity_ratio(fleet, {z["zone"]: z["a_v"] for z in obs["zones"]},
                               {z["zone"]: z["network_position"] for z in obs["zones"]})
@@ -81,4 +107,5 @@ def audit_inputs(obs: dict, allocation: dict) -> dict:
             "cost_metromove": obs["rules"]["rival_marginal_cost"]},
         "sdg_equity_ratio": {"fleet": fleet, "position": position,
                              "demand": {z["zone"]: z["a_v"] for z in obs["zones"]}},
+        "discount_cliff": discount_cliff(obs, allocation),
     }

@@ -51,6 +51,7 @@ def build_audit(obs: MarketObservation, alloc: dict[str, float]) -> RegulatoryAu
         guardrail_triggered=eq["guardrail_triggered"],
         vehicles_to_move_to_periphery=eq["vehicles_to_move_to_periphery"],
         compliant=not flags and not eq["guardrail_triggered"],
+        notes=ai["discount_cliff"]["note"],
     )
 
 

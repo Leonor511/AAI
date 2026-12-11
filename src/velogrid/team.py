@@ -63,6 +63,22 @@ def fix_number(text: str, stale: set, new: float) -> str:
     return re.sub(pattern, f"{new:.3f}", text)
 
 
+_COST_WORDS = re.compile(r"(reduc|given up|sacrific|lost|loss|penalt|profit cost|cost of (the )?"
+                         r"(guardrail|equity|compliance))", re.I)
+
+
+def fix_cost(text: str, cost: float) -> str:
+    """The Partner sometimes states a wrong profit cost for the guardrail ('profit reduction of
+    824.15 EUR' when Python computed 1,227.46). Replace only amounts that are described as a
+    reduction/loss/penalty; other amounts (marginal cost, expected profit) are left alone."""
+    def sub(m):
+        if not _COST_WORDS.search(text[max(0, m.start() - 45):m.start()]):
+            return m.group(0)
+        value = float(m.group(1).replace(",", ""))
+        return m.group(0) if abs(value - cost) <= max(1.0, 0.005 * cost) else f"{cost:,.2f} EUR"
+    return re.sub(r"(?<![\d.,])(\d[\d,]*(?:\.\d+)?)\s*EUR", sub, text)
+
+
 def audit_differences(report: RegulatoryAudit, truth: RegulatoryAudit) -> list[str]:
     """What the Regulator's report gets wrong compared with the deterministic audit."""
     diffs = []
@@ -159,6 +175,8 @@ def run_team(observation: dict, llm=None, verbose: bool = True, guardrail: bool 
                     "- high_concentration_hubs = 'alert_hubs' of step 3 (empty list if none);\n"
                     "- predatory_flags = 'flags' of step 4 (empty list if none; fleet_share is "
                     "between 0 and 1).\n"
+                    "- notes = the 'note' text of 'discount_cliff' from step 1, copied exactly "
+                    "(it says whether the fleet crosses the 750-vehicle discount threshold);\n"
                     "compliant is false if there are predatory flags or the guardrail is triggered.",
         expected_output="A RegulatoryAudit.", agent=regulator, context=[plan],
         output_pydantic=RegulatoryAudit)
@@ -169,7 +187,8 @@ def run_team(observation: dict, llm=None, verbose: bool = True, guardrail: bool 
             "reasons, only report the ratio.")
     final = Task(
         description=f"Tick {obs['tick']}. Decide the final fleet for every hub. {rule} "
-                    "Assess SDG 10 and SDG 11. Use the Regulator's numbers exactly as reported and "
+                    "Assess SDG 10 and SDG 11. Mention the discount-threshold note of the Regulator in "
+                    "key_risks if the fleet exceeds the threshold. Use the Regulator's numbers exactly as reported and "
                     "never invent a number. Leave 'lesson' empty (the loop writes it). In tools_used "
                     f"list only the tools you really called.\n{recall}",
         expected_output="An ExecutiveBrief.", agent=partner, context=[plan, check],
@@ -197,8 +216,11 @@ def run_team(observation: dict, llm=None, verbose: bool = True, guardrail: bool 
     differences = audit_differences(report, truth)
     audit_ok = not differences
     repaired = bool(differences)
+    cliff_reported = "Discount cliff" in (report.notes or "")
     if repaired:
         report = truth
+    elif not cliff_reported:      # the numbers are right but the cliff note is missing: add it
+        report = report.model_copy(update={"notes": truth.notes})
 
     # Guardrail: check the final decision in Python and compute its cost.
     chosen = dict(brief.final_allocation.allocation)
@@ -209,27 +231,37 @@ def run_team(observation: dict, llm=None, verbose: bool = True, guardrail: bool 
     equity_after = round(equity(obs, after["fleet"])["equity_ratio"], 3)
 
     # The Managing Partner's text can repeat a wrong number (e.g. the Regulator's invented
-    # ratio): fix the metric, the numbers in the text, the risks and keep `tools_used` truthful.
+    # ratio) or state a wrong guardrail cost: fix them, and keep `tools_used` truthful. A ratio
+    # equal to the one BEFORE the guardrail (truth) or AFTER it is a correct number, not a stale one.
+    cost = max(0.0, round(before["profit"] - after["profit"], 2)) if applied else 0.0
+
+    def right(v):
+        return abs(v - equity_after) < 0.01 or abs(v - truth.equity_ratio) < 0.01
     stale = {v for v in (reported_ratio, *(s_.metric_value for s_ in brief.sdgs if s_.sdg == 10))
-             if v is not None and abs(v - equity_after) >= 0.01}
+             if v is not None and not right(v)}
+
+    def clean(text):
+        text = fix_number(text, stale, equity_after)
+        return fix_cost(text, cost) if applied and cost > 0 else text
     narrative_wrong = False
     sdgs = []
     for s_ in brief.sdgs:
         if s_.sdg == 10:
-            text = fix_number(s_.justification, stale, equity_after)
+            text = clean(s_.justification)
             narrative_wrong |= (text != s_.justification
-                                or (s_.metric_value is not None
-                                    and abs(s_.metric_value - equity_after) >= 0.01))
+                                or (s_.metric_value is not None and not right(s_.metric_value)))
             s_ = s_.model_copy(update={"metric_value": equity_after, "justification": text})
         sdgs.append(s_)
-    summary = fix_number(brief.summary, stale, equity_after)
+    summary = clean(brief.summary)
     narrative_wrong |= summary != brief.summary
     risks = list(brief.key_risks)
     if repaired or narrative_wrong:
         risks = ([f"Predatory pricing flag in {f.zone} ({f.firm})" for f in truth.predatory_flags]
                  + [f"High concentration in {z}" for z in truth.high_concentration_hubs])
-        note = (f" [Python check: equity ratio {equity_after:.3f}, guardrail "
-                f"{'applied' if applied else 'not applied'}.]")
+        ratio_txt = (f"{truth.equity_ratio:.3f} -> {equity_after:.3f}" if applied
+                     else f"{equity_after:.3f}")
+        note = (f" [Python check: equity ratio {ratio_txt}, guardrail "
+                f"{'applied, profit cost ' + format(cost, ',.2f') + ' EUR' if applied else 'not applied'}.]")
         summary = summary[:2000 - len(note)] + note
     proposal = proposal.model_copy(update={"tools_used": unique(calls["quant"])})
     brief = brief.model_copy(update={
@@ -237,7 +269,7 @@ def run_team(observation: dict, llm=None, verbose: bool = True, guardrail: bool 
             update={"allocation": allocation, "expected_profit": round(after["profit"], 2),
                     "tools_used": unique(calls["partner"])}),
         "guardrail_applied": applied,
-        "guardrail_profit_cost": max(0.0, round(before["profit"] - after["profit"], 2)) if applied else 0.0,
+        "guardrail_profit_cost": cost,
         "equity_ratio_after": equity_after,
         "sdgs": sdgs, "key_risks": risks, "summary": summary,
         "lesson": "",          # the agentic loop writes it from real data, never the LLM
@@ -245,6 +277,7 @@ def run_team(observation: dict, llm=None, verbose: bool = True, guardrail: bool 
     return {"proposal": proposal, "audit": report, "brief": brief,
             "forced_by_python": forced, "audit_matches_python": audit_ok,
             "regulator_repaired": repaired, "audit_differences": differences,
+            "cliff_reported": cliff_reported,
             "narrative_corrected": narrative_wrong,
             "tools_called": {k: list(v) for k, v in calls.items()},
             "quant_called_all_tools": QUANT_TOOLS <= set(calls["quant"]),
@@ -275,7 +308,8 @@ class CrewTeam:
             self.attempts, self.wait, self.sleep)
         self.last_meta = {k: out[k] for k in (
             "forced_by_python", "audit_matches_python", "regulator_repaired",
-            "narrative_corrected", "quant_called_all_tools", "regulator_called_all_tools")}
+            "narrative_corrected", "quant_called_all_tools", "regulator_called_all_tools",
+            "cliff_reported")}
         self.last_meta["audit_differences"] = ",".join(out["audit_differences"])
         return TeamOutput(quant=out["proposal"], audit=out["audit"], brief=out["brief"])
 
